@@ -314,6 +314,8 @@ parser) after editing an agent.
 
 ## Changelog
 
+**0.4.7** — long-running tasks. The engineer and the reviewer now know that `guard let self` before an endless `for await` loop keeps the owner alive (an async function holds its strong locals while suspended, and a live stream never ends), so `deinit` and its cancel never run; the guard goes inside the loop, the task is stored and cancelled by its owner, and a finite task may still capture `self` strongly. Backed by Apple's `Task` «Task closure lifetime», `Task.init` (a dropped reference does not cancel) and `AsyncStream.Continuation.onTermination`.
+
 **0.4.6** — the lead's routing table and side flows caught up with 0.4.0: «создай ворк трее», «пушни», «открой пр», «поправь
 описание», Jira/Confluence writes, «сравни до и после», tech branches, sync PRs, foreign-PR scratches and pilots all name
 `worktree.sh` / `pr.sh` / the Atlassian MCP now. The stages said «no agent since 0.4.0» while §3 and §5 still said «Worktree» and

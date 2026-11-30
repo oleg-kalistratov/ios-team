@@ -80,6 +80,7 @@ If the swift-code-index tools are in your session (`loadIndex`, `searchSymbol`, 
 - Граница (boundary): 0, 1, max, limits, off-by-one, rounding, time zones and midnight;
 - Ошибка (error): typed catch, nothing swallowed, the user sees a correct state, an error log exists;
 - Прервали (interrupted or cancelled): Task cancellation, backgrounding, a dismissed screen, a killed export;
+  a `Task` over an endless stream (`for await` on updates, events, observation) must not keep its owner alive: `guard let self` placed *before* the loop is a leak (the strong local lives until the stream ends, so `deinit` and the cancel in it never run) — it belongs inside the loop, with the stream taken through `self?` first; the task must be stored and cancelled by its owner (or run from SwiftUI `.task`); `self?.apply(x)` without a stored, cancelled task still leaves the task running forever. A task that ends on its own may capture `self` strongly — not a finding;
 - Два сразу (twice at once): double tap, re-entrancy into actors across `await`, races, `@MainActor` isolation, two streams writing one state;
 - Старые данные (old persisted data): migrations, older stored shapes, caches, data from the previous app version;
 - Другой язык (other language): six catalogs, long strings, plurals, non-Latin text, locale formatting.

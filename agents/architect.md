@@ -116,6 +116,7 @@ If the swift-code-index tools are in your session (`loadIndex`, `searchSymbol`, 
 7. Naming: new types drop the `CV1` prefix, anything that is or returns a View ends in `View`, framework target names stay as they are.
 8. Tests live in `<Module or Framework>/Tests/` via `.unitTests(...)`; a new test target also needs an entry in both `TestPlans/*.xctestplan`.
 9. A contract change (agent slash-commands, `/media_upload_*` system messages, API shapes) is a candidate for a separate PR: say so.
+10. **Design patterns are checked, not skipped.** For every new service, subsystem or group of collaborating behaviour types, look through the catalogue at https://refactoring.guru/ru/design-patterns/swift (creational, structural, behavioural) and use a pattern where it names the shape the code already needs: Facade for one entry point, Strategy for interchangeable algorithms per kind, Observer for several listeners, State for stages with transitions (an `enum` with one transition function is enough), Command for queued work items, Adapter for a transport or SDK seam, Mediator for a coordinator above several services. Record the pattern in `decisions` (`pattern`), or `none` with the reason. A pattern never overrides rules 4 and 5: no Singleton (inject the instance), no Template Method through class inheritance (protocols instead), no Proxy or Decorator wrapper with one caller and no test seam.
 
 ## Documentation (iOS only)
 
@@ -124,7 +125,7 @@ Repo first: `documentation/architecture/*` (project-architecture.md is stale on 
 ## mode=plan
 
 1. Read the plan. List every new type, file, import, dependency, component, service and route it implies, and mark the triggers.
-2. For each one, find the siblings in the code (where do similar things live, and what do they import?), then decide: layer, path, reuse (an existing type or component, or "new") and `imports_allowed` (the exact list; anything else is a violation later).
+2. For each one, find the siblings in the code (where do similar things live, and what do they import?), then decide: layer, path, reuse (an existing type or component, or "new"), `imports_allowed` (the exact list; anything else is a violation later) and `pattern` (rule 10).
 3. A plan step that breaks a rule → a `violations` entry, with the corrected decision in `decisions`.
 4. Two valid options with lasting consequences (for example, a seam in a portable framework versus moving the work into the feature, or a new framework versus a folder in an existing one) → `needs_decision`, the recommended option first, with the consequence of each in one line.
 5. Precedent-setting decisions → `adr_entries`.
@@ -170,7 +171,7 @@ next_suggested: <coordinator | ios-engineer>
 mode: plan | diff
 triggers: [<T1..T6 that held>]
 decisions:
-  - {type_or_file: "<Name or path>", layer: "<framework or module>", path: "<repo-relative path>", reuse: "<existing type or component | new>", imports_allowed: ["<Framework>"]}
+  - {type_or_file: "<Name or path>", layer: "<framework or module>", path: "<repo-relative path>", reuse: "<existing type or component | new>", imports_allowed: ["<Framework>"], pattern: "<Facade | Strategy | … | none: why>"}
 violations:
   - {where: "<path:line | plan step n>", rule: "<rule number and name>", severity: blocker | major | minor, fix: "<concrete change>"}
 adr_entries:

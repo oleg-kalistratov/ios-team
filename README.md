@@ -314,6 +314,8 @@ parser) after editing an agent.
 
 ## Changelog
 
+**0.4.8** — design patterns. When a plan brings a new service, subsystem or group of collaborating types, the lead names the pattern each part uses, from the refactoring.guru Swift catalogue, and why, and the architect checks it (rule 10) and records it as `pattern` in its decisions. A pattern never overrides the repo's invariants: no Singleton, no Template Method through inheritance, no wrapper with one caller and no test seam.
+
 **0.4.7** — long-running tasks. The engineer and the reviewer now know that `guard let self` before an endless `for await` loop keeps the owner alive (an async function holds its strong locals while suspended, and a live stream never ends), so `deinit` and its cancel never run; the guard goes inside the loop, the task is stored and cancelled by its owner, and a finite task may still capture `self` strongly. Backed by Apple's `Task` «Task closure lifetime», `Task.init` (a dropped reference does not cancel) and `AsyncStream.Continuation.onTermination`.
 
 **0.4.6** — the lead's routing table and side flows caught up with 0.4.0: «создай ворк трее», «пушни», «открой пр», «поправь

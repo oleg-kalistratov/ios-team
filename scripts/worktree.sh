@@ -3,6 +3,7 @@
 # worktree.sh remove <abs worktree> [--owner-session <id>] [--unmerged-ok] [--pilot-discard-ok] [--discard-files <file, one path per line>]
 # worktree.sh scratch <ref> <name> --dir <session scratchpad> [--build]
 # worktree.sh remove-scratch <abs worktree under the scratchpad>
+# worktree.sh seed-packages <abs worktree>
 # The worktree recipe the wt-keeper agent followed in 0.1–0.3, as one deterministic script the coordinator runs itself (measured
 # over three weeks: a third of that agent's stops were questions a script never asks, 60 round trips). Values come from
 # ~/.claude/ios-team/project.md (main_checkout, repo_name, github_repo, workspace). The heavy steps (new-worktree.sh, generate.sh)
@@ -12,7 +13,7 @@
 # DerivedData + the ticket's simulators; nothing is removed before every check passed.
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib/project.sh"
-usage() { sed -n 2,5p "$0" >&2; exit 64; }
+usage() { sed -n 2,6p "$0" >&2; exit 64; }
 fail() { echo "worktree: $*" >&2; exit 1; }
 decide() { printf 'decision: %s\noptions: %s\n' "$1" "$2"; exit 3; }
 note() { printf 'note: %s\n' "$*"; }
@@ -31,6 +32,34 @@ sweep_and_retry() { # sweep_and_retry <log> <cmd...>: on «No space left» in <l
   note "диск кончился во время шага — sweep и одна повторная попытка"
   "$HERE/sweep.sh" | sed 's/^/note: sweep: /'
   "$@" >>"$log" 2>&1
+}
+
+dd_name() { # dd_name <abs .xcworkspace path>: Xcode's DerivedData folder, <workspace name>-<md5 of the path in two base-26 halves>
+  python3 -I -c 'import hashlib, os, sys
+p = sys.argv[1]; d = hashlib.md5(p.encode()).digest()
+def half(b):
+    n = int.from_bytes(b, "big"); s = ""
+    for _ in range(14): s = chr(97 + n % 26) + s; n //= 26
+    return s
+print(os.path.basename(p).rsplit(".", 1)[0] + "-" + half(d[:8]) + half(d[8:]))' "$1"
+}
+
+seed_packages() { # seed_packages <abs worktree>: APFS clone of main's resolved SwiftPM packages into the worktree's DerivedData
+  # Measured 2026-12-10: a fresh worktree re-cloned ~3.4 GB of packages from GitHub and died on a dropped connection; the clone took 14 s.
+  local dd=${IOS_DERIVED_DATA_ROOT:-$(defaults read com.apple.dt.Xcode IDECustomDerivedDataLocation 2>/dev/null)} from to f
+  dd=${dd:-$HOME/Library/Developer/Xcode/DerivedData}
+  from="$dd/$(dd_name "$main/$ws")/SourcePackages"; to="$dd/$(dd_name "$1/$ws")/SourcePackages"
+  [ -e "$to" ] && { note "пакеты не скопированы: $to уже есть"; return 0; }
+  if [ ! -d "$from/checkouts" ]; then
+    from=""
+    while IFS= read -r f; do
+      [ -d "$(dirname "$f")/checkouts" ] && [ "$(dirname "$f")" != "$to" ] && { from=$(dirname "$f"); break; }
+    done < <(ls -dt "$dd/${ws%.*}"-*/SourcePackages/workspace-state.json 2>/dev/null)
+    [ -n "$from" ] || { note "пакеты не скопированы: SourcePackages нет ни у основного чекаута, ни у других ворктри — скачаются заново"; return 0; }
+    note "у основного чекаута нет SourcePackages — беру из $(basename "$(dirname "$from")")"
+  fi
+  mkdir -p "$(dirname "$to")" && cp -cR "$from" "$to" 2>/dev/null && { printf 'packages: %s\n' "$to"; return 0; }
+  rm -rf "$to"; note "пакеты не скопированы: cp -c (клон APFS) не прошёл — скачаются заново"
 }
 
 case $op in
@@ -90,6 +119,7 @@ create)
     note "у основного чекаута нет origin — база локальная"
   fi
   log=$(mktemp "${TMPDIR:-/tmp}/worktree-create.XXXXXX")
+  [ $gen = 1 ] && seed_packages "$target"
   if [ $manual = 0 ] && [ "$type" != tech ] && [ "$type" != hotfix ] && [ "$target" = "$default_target" ] && [ -x "$main/Scripts/new-worktree.sh" ]; then
     path=script
     (cd "$main" && "$HERE/lease.sh" run heavy -- Scripts/new-worktree.sh "$key" "$type" "$base") >"$log" 2>&1 || \
@@ -180,9 +210,15 @@ scratch)
     [ "$(free_gb)" -ge 16 ] || { "$HERE/sweep.sh" >/dev/null; [ "$(free_gb)" -ge 16 ] || decide "Свободно $(free_gb) ГБ, сборка scratch-чекаута хочет 16." "Oleg освобождает место | без сборки"; }
     compgen -G "$main/Secrets/*.xcconfig" >/dev/null 2>&1 && mkdir -p "$target/Secrets" && cp "$main"/Secrets/*.xcconfig "$target/Secrets/"
     [ -f "$main/.claude/ios-build.conf" ] && mkdir -p "$target/.claude" && cp "$main/.claude/ios-build.conf" "$target/.claude/"
+    seed_packages "$target" >/dev/null
     "$HERE/generate.sh" "$target" >/dev/null 2>&1 || fail "generate.sh упал в $target"
   fi
   printf 'worktree: %s\nsha: %s\nbuilt: %s\n' "$target" "$(git -C "$target" rev-parse HEAD)" "$( [ $build = 1 ] && echo yes || echo no)"
+  ;;
+seed-packages)
+  target=${1:-}; [ -n "$target" ] && [ -d "$target" ] || usage
+  target=$(cd "$target" && pwd -P); [ "$target" != "$main" ] || fail "это основной чекаут — копировать пакеты некуда"
+  seed_packages "$target"
   ;;
 *) usage ;;
 esac

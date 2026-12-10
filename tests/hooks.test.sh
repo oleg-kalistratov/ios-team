@@ -731,9 +731,25 @@ ok "no project or company names in the repo (scripts/check-neutral.sh)" '"$S/che
 WS=$S/worktree.sh PRS=$S/pr.sh WT=$T/myapp-ios-ABC-4242                                    # --- worktree.sh and pr.sh (0.4.0)
 mkdir -p "$R/.claude" && echo 'DEV_SCHEME="MyAppTest"' > "$R/.claude/ios-build.conf"
 export IOS_SH=$FX/bin/fake-ios.sh IOS_TEAM_MIN_FREE_GB=0                                     # the sandbox shares the real disk
+DD2=$T/dd2; export IOS_DERIVED_DATA_ROOT=$DD2; PKG=SourcePackages/checkouts/pkg/Package.swift
+mkdir -p "$DD2/$(xname "$R/MyApp.xcworkspace")/$(dirname "$PKG")" && echo resolved > "$DD2/$(xname "$R/MyApp.xcworkspace")/$PKG"
 ok "worktree.sh create: manual path (no origin), generate through the fake ios.sh, config copied, keys printed" 'OUT=$("$WS" create abc-4242 --base develop 2>"$T/err"); rc=$?; [ $rc = 0 ] &&
   [ "$(git -C "$WT" branch --show-current)" = feature/ABC-4242 ] && [ -f "$WT/.claude/ios-build.conf" ] &&
   grep -q "^worktree: $WT$" <<<"$OUT" && grep -q "^conf: copied$" <<<"$OUT" && grep -q "^path: manual$" <<<"$OUT" && grep -q "^base_sha: [0-9a-f]\{40\}$" <<<"$OUT" && ! ls -d "$L"/heavy-* 2>/dev/null'
+ok "worktree.sh create clones main's resolved packages into the new worktree's DerivedData before generate" '
+  grep -q "^packages: $DD2/$(xname "$WT/MyApp.xcworkspace")/SourcePackages$" <<<"$OUT" && [ "$(cat "$DD2/$(xname "$WT/MyApp.xcworkspace")/$PKG")" = resolved ]'
+ok "worktree.sh seed-packages: an existing worktree gets the packages once, a second run keeps what is there" '
+  OUT=$("$WS" seed-packages "$W" 2>/dev/null) && grep -q "^packages: " <<<"$OUT" && [ -f "$DD2/$(xname "$W/MyApp.xcworkspace")/$PKG" ] &&
+  OUT=$("$WS" seed-packages "$W" 2>/dev/null) && grep -q "^note: пакеты не скопированы: .* уже есть$" <<<"$OUT" && "$WS" seed-packages "$R" >/dev/null 2>&1; [ $? = 1 ]'
+ok "worktree.sh seed-packages with packages nowhere only notes it" 'OUT=$(IOS_DERIVED_DATA_ROOT=$T/dd-empty "$WS" seed-packages "$W" 2>/dev/null) &&
+  grep -q "^note: пакеты не скопированы: SourcePackages нет ни у основного чекаута, ни у других ворктри" <<<"$OUT" && [ ! -e "$T/dd-empty" ]'
+DD3=$T/dd3; mkdir -p "$DD3/MyApp-older/$(dirname "$PKG")" "$DD3/MyApp-newer/$(dirname "$PKG")" "$DD3/Other-newest/$(dirname "$PKG")" &&
+  echo older > "$DD3/MyApp-older/$PKG" && echo newer > "$DD3/MyApp-newer/$PKG" && echo other > "$DD3/Other-newest/$PKG" &&
+  touch -t 202601010000 "$DD3/MyApp-older/SourcePackages/workspace-state.json" && touch -t 202602010000 "$DD3/MyApp-newer/SourcePackages/workspace-state.json" &&
+  touch -t 202603010000 "$DD3/Other-newest/SourcePackages/workspace-state.json"
+ok "worktree.sh seed-packages: no packages in main → the freshest other worktree of the same project, never another project" '
+  OUT=$(IOS_DERIVED_DATA_ROOT=$DD3 "$WS" seed-packages "$W" 2>/dev/null) && grep -q "^note: .* беру из MyApp-newer$" <<<"$OUT" &&
+  [ "$(cat "$DD3/$(xname "$W/MyApp.xcworkspace")/$PKG")" = newer ]'
 ok "worktree.sh create again: exit 3 with a decision, nothing changed" 'OUT=$("$WS" create ABC-4242 2>/dev/null); [ $? = 3 ] && grep -q "^decision: Папка $WT уже есть" <<<"$OUT" && grep -q "^options: " <<<"$OUT"'
 ok "worktree.sh create: a bad key or a pilot without a sha is usage/failure, not a worktree" '"$WS" create "bad key" 2>/dev/null; [ $? = 1 ] && "$WS" create ABC-4243 --type pilot --base develop 2>/dev/null; [ $? = 1 ] && [ ! -e "$T/myapp-ios-pilot-ABC-4243" ]'
 echo note > "$WT/notes.txt"
@@ -765,7 +781,7 @@ ok "pr.sh create: an OPEN PR → push only, no second PR" 'rm -f "$T/gh.log"; OU
 git -C "$W" checkout -q -b no-ticket-branch 2>/dev/null
 ok "pr.sh check: a branch without a ticket key is a decision (exit 3) unless --ticketless-ok" 'OUT=$("$PRS" check "$W" --base develop 2>/dev/null); [ $? = 3 ] && grep -q "^decision: Ветка no-ticket-branch" <<<"$OUT" && "$PRS" check "$W" --base develop --ticketless-ok >/dev/null 2>&1'
 git -C "$W" checkout -q feature/ABC-9999 && git -C "$W" branch -q -D no-ticket-branch
-unset IOS_SH IOS_TEAM_MIN_FREE_GB
+unset IOS_SH IOS_TEAM_MIN_FREE_GB IOS_DERIVED_DATA_ROOT
 
 if [ -z "${IOS_TEAM_TEST_CHILD:-}" ]; then              # --- isolation: two whole suites at once must not interfere
   IOS_TEAM_TEST_CHILD=1 bash "$ROOT/tests/hooks.test.sh" >"$T/par1.log" 2>&1 & p1=$!

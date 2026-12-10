@@ -314,6 +314,8 @@ parser) after editing an agent.
 
 ## Changelog
 
+**0.4.9** — worktrees reuse the resolved packages. `worktree.sh create` (and `scratch --build`) clones the main checkout's `SourcePackages` from its DerivedData into the new worktree's DerivedData folder before the first generate, with `cp -c` (an APFS clone: instant, no extra disk), so xcodebuild only fetches what differs instead of re-cloning every package from GitHub (measured: a fresh worktree died on a dropped connection while cloning a package submodule; with the clone, generate took 14 s). New `worktree.sh seed-packages <worktree>` does the same for an existing worktree; it never overwrites packages that are already there, and without packages in the main checkout it only notes that they will be downloaded.
+
 **0.4.8** — design patterns. When a plan brings a new service, subsystem or group of collaborating types, the lead names the pattern each part uses, from the refactoring.guru Swift catalogue, and why, and the architect checks it (rule 10) and records it as `pattern` in its decisions. A pattern never overrides the repo's invariants: no Singleton, no Template Method through inheritance, no wrapper with one caller and no test seam.
 
 **0.4.7** — long-running tasks. The engineer and the reviewer now know that `guard let self` before an endless `for await` loop keeps the owner alive (an async function holds its strong locals while suspended, and a live stream never ends), so `deinit` and its cancel never run; the guard goes inside the loop, the task is stored and cancelled by its owner, and a finite task may still capture `self` strongly. Backed by Apple's `Task` «Task closure lifetime», `Task.init` (a dropped reference does not cancel) and `AsyncStream.Continuation.onTermination`.

@@ -46,11 +46,18 @@ print(os.path.basename(p).rsplit(".", 1)[0] + "-" + half(d[:8]) + half(d[8:]))' 
 
 seed_packages() { # seed_packages <abs worktree>: APFS clone of main's resolved SwiftPM packages into the worktree's DerivedData
   # Measured 2026-12-10: a fresh worktree re-cloned ~3.4 GB of packages from GitHub and died on a dropped connection; the clone took 14 s.
-  local dd=${IOS_DERIVED_DATA_ROOT:-$(defaults read com.apple.dt.Xcode IDECustomDerivedDataLocation 2>/dev/null)} from to
+  local dd=${IOS_DERIVED_DATA_ROOT:-$(defaults read com.apple.dt.Xcode IDECustomDerivedDataLocation 2>/dev/null)} from to f
   dd=${dd:-$HOME/Library/Developer/Xcode/DerivedData}
   from="$dd/$(dd_name "$main/$ws")/SourcePackages"; to="$dd/$(dd_name "$1/$ws")/SourcePackages"
-  [ -d "$from/checkouts" ] || { note "пакеты не скопированы: в DerivedData основного чекаута нет SourcePackages — скачаются заново"; return 0; }
   [ -e "$to" ] && { note "пакеты не скопированы: $to уже есть"; return 0; }
+  if [ ! -d "$from/checkouts" ]; then
+    from=""
+    while IFS= read -r f; do
+      [ -d "$(dirname "$f")/checkouts" ] && [ "$(dirname "$f")" != "$to" ] && { from=$(dirname "$f"); break; }
+    done < <(ls -dt "$dd/${ws%.*}"-*/SourcePackages/workspace-state.json 2>/dev/null)
+    [ -n "$from" ] || { note "пакеты не скопированы: SourcePackages нет ни у основного чекаута, ни у других ворктри — скачаются заново"; return 0; }
+    note "у основного чекаута нет SourcePackages — беру из $(basename "$(dirname "$from")")"
+  fi
   mkdir -p "$(dirname "$to")" && cp -cR "$from" "$to" 2>/dev/null && { printf 'packages: %s\n' "$to"; return 0; }
   rm -rf "$to"; note "пакеты не скопированы: cp -c (клон APFS) не прошёл — скачаются заново"
 }

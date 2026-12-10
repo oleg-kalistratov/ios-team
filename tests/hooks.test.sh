@@ -741,8 +741,15 @@ ok "worktree.sh create clones main's resolved packages into the new worktree's D
 ok "worktree.sh seed-packages: an existing worktree gets the packages once, a second run keeps what is there" '
   OUT=$("$WS" seed-packages "$W" 2>/dev/null) && grep -q "^packages: " <<<"$OUT" && [ -f "$DD2/$(xname "$W/MyApp.xcworkspace")/$PKG" ] &&
   OUT=$("$WS" seed-packages "$W" 2>/dev/null) && grep -q "^note: пакеты не скопированы: .* уже есть$" <<<"$OUT" && "$WS" seed-packages "$R" >/dev/null 2>&1; [ $? = 1 ]'
-ok "worktree.sh seed-packages without packages in main only notes it" 'OUT=$(IOS_DERIVED_DATA_ROOT=$T/dd-empty "$WS" seed-packages "$W" 2>/dev/null) &&
-  grep -q "^note: пакеты не скопированы: в DerivedData основного чекаута нет SourcePackages" <<<"$OUT" && [ ! -e "$T/dd-empty" ]'
+ok "worktree.sh seed-packages with packages nowhere only notes it" 'OUT=$(IOS_DERIVED_DATA_ROOT=$T/dd-empty "$WS" seed-packages "$W" 2>/dev/null) &&
+  grep -q "^note: пакеты не скопированы: SourcePackages нет ни у основного чекаута, ни у других ворктри" <<<"$OUT" && [ ! -e "$T/dd-empty" ]'
+DD3=$T/dd3; mkdir -p "$DD3/MyApp-older/$(dirname "$PKG")" "$DD3/MyApp-newer/$(dirname "$PKG")" "$DD3/Other-newest/$(dirname "$PKG")" &&
+  echo older > "$DD3/MyApp-older/$PKG" && echo newer > "$DD3/MyApp-newer/$PKG" && echo other > "$DD3/Other-newest/$PKG" &&
+  touch -t 202601010000 "$DD3/MyApp-older/SourcePackages/workspace-state.json" && touch -t 202602010000 "$DD3/MyApp-newer/SourcePackages/workspace-state.json" &&
+  touch -t 202603010000 "$DD3/Other-newest/SourcePackages/workspace-state.json"
+ok "worktree.sh seed-packages: no packages in main → the freshest other worktree of the same project, never another project" '
+  OUT=$(IOS_DERIVED_DATA_ROOT=$DD3 "$WS" seed-packages "$W" 2>/dev/null) && grep -q "^note: .* беру из MyApp-newer$" <<<"$OUT" &&
+  [ "$(cat "$DD3/$(xname "$W/MyApp.xcworkspace")/$PKG")" = newer ]'
 ok "worktree.sh create again: exit 3 with a decision, nothing changed" 'OUT=$("$WS" create ABC-4242 2>/dev/null); [ $? = 3 ] && grep -q "^decision: Папка $WT уже есть" <<<"$OUT" && grep -q "^options: " <<<"$OUT"'
 ok "worktree.sh create: a bad key or a pilot without a sha is usage/failure, not a worktree" '"$WS" create "bad key" 2>/dev/null; [ $? = 1 ] && "$WS" create ABC-4243 --type pilot --base develop 2>/dev/null; [ $? = 1 ] && [ ! -e "$T/myapp-ios-pilot-ABC-4243" ]'
 echo note > "$WT/notes.txt"
